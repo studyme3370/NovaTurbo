@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="20dp"
+    android:background="#0A0E13">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="⚡ NovaTurbo"
+        android:textSize="28sp"
+        android:textColor="#00E676"
+        android:layout_gravity="center"
+        android:layout_marginBottom="20dp"/>
+
+    <TextView
+        android:id="@+id/profileText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="لم يتم التحليل بعد"
+        android:textColor="#FFFFFF"
+        android:background="#1A2630"
+        android:padding="12dp"
+        android:layout_marginBottom="12dp"/>
+
+    <Button
+        android:id="@+id/analyzeButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="1️⃣ تحليل الشبكة"
+        android:layout_marginBottom="8dp"/>
+
+    <Button
+        android:id="@+id/turboButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="🔥 TURBO ON (تجديد الجلسة)"
+        android:layout_marginBottom="8dp"/>
+
+    <EditText
+        android:id="@+id/urlInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="الصق رابط الملف هنا"
+        android:textColorHint="#888"
+        android:textColor="#FFF"
+        android:background="#1A2630"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"/>
+
+    <Button
+        android:id="@+id/downloadButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📥 تحميل بأقصى سرعة (adaptive)"
+        android:layout_marginBottom="12dp"/>
+
+    <TextView
+        android:id="@+id/logText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text=""
+        android:textSize="12sp"
+        android:textColor="#8BC34A"
+        android:fontFamily="monospace"
+        android:background="#000000"
+        android:padding="8dp"/>
+
+</LinearLayout>
