@@ -31,71 +31,64 @@ class AdaptiveDownloader(
                 return@withContext Result.failure(Exception("الخادم لا يدعم Range"))
             }
 
+            val threads = maxThreads.coerceIn(1, 64)
             val partsDir = File(target.parentFile, "${target.name}.parts").apply { mkdirs() }
+            partsDir.listFiles()?.forEach { it.delete() }
+
             var downloaded = 0L
             val startTime = System.currentTimeMillis()
-            var currentThreads = 4
+            val chunkSize = (totalSize / threads).coerceAtLeast(1024 * 128)
+            val chunks = mutableListOf<Triple<Int, Long, Long>>()
+            var offset = 0L
+            var idx = 0
+            while (offset < totalSize) {
+                val end = minOf(offset + chunkSize - 1, totalSize - 1)
+                chunks.add(Triple(idx, offset, end))
+                offset = end + 1
+                idx++
+            }
 
-            while (currentThreads <= maxThreads) {
-                val chunkSize = (totalSize / currentThreads).coerceAtLeast(1024 * 256)
-                val chunks = mutableListOf<Triple<Int, Long, Long>>()
-                var offset = 0L; var idx = 0
-                while (offset < totalSize) {
-                    val end = minOf(offset + chunkSize - 1, totalSize - 1)
-                    chunks.add(Triple(idx, offset, end))
-                    offset = end + 1; idx++
-                }
-                downloaded = 0L
-                coroutineScope {
-                    chunks.map { (i, start, end) ->
-                        async(Dispatchers.IO) {
-                            val partFile = File(partsDir, "part_$i")
-                            val length = end - start + 1
-                            if (partFile.exists() && partFile.length() == length) {
-                                synchronized(this@AdaptiveDownloader) { downloaded += length }
-                                return@async
-                            }
-                            val req = Request.Builder().url(url).header("Range", "bytes=$start-$end").build()
-                            client.newCall(req).execute().use { resp ->
-                                if (!resp.isSuccessful) return@async
-                                partFile.outputStream().use { out ->
-                                    resp.body!!.byteStream().use { input ->
-                                        val buf = ByteArray(64 * 1024)
-                                        while (true) {
-                                            val n = input.read(buf); if (n <= 0) break
-                                            out.write(buf, 0, n)
-                                            synchronized(this@AdaptiveDownloader) {
-                                                downloaded += n
-                                                val elapsed = (System.currentTimeMillis() - startTime) / 1000.0
-                                                val speed = if (elapsed > 0) (downloaded / elapsed).toLong() else 0
-                                                onProgress(downloaded, totalSize, speed)
-                                            }
+            coroutineScope {
+                chunks.map { (i, start, end) ->
+                    async(Dispatchers.IO) {
+                        val partFile = File(partsDir, "part_$i")
+                        val req = Request.Builder()
+                            .url(url)
+                            .header("Range", "bytes=$start-$end")
+                            .build()
+                        client.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) throw Exception("Part $i failed: ${resp.code}")
+                            partFile.outputStream().use { out ->
+                                resp.body!!.byteStream().use { input ->
+                                    val buf = ByteArray(64 * 1024)
+                                    while (true) {
+                                        val n = input.read(buf)
+                                        if (n <= 0) break
+                                        out.write(buf, 0, n)
+                                        synchronized(this@AdaptiveDownloader) {
+                                            downloaded += n
+                                            val elapsed = (System.currentTimeMillis() - startTime) / 1000.0
+                                            val speed = if (elapsed > 0) (downloaded / elapsed).toLong() else 0
+                                            onProgress(downloaded, totalSize, speed)
                                         }
                                     }
                                 }
                             }
                         }
-                    }.awaitAll()
-                }
-                // بعد أول دورة، نوقف الزيادة لو مفيش تحسن كبير
-                if (currentThreads >= 4) {
-                    // تحقق بسيط: لو السرعة الحالية أقل من 1.2x المتوقعة، نوقف
-                    // (مبسط: نكتفي بدورة واحدة بعد 4)
-                    if (currentThreads == 4) {
-                        currentThreads = maxThreads // اقفز للحد الأقصى مباشرة
-                    } else break
-                } else {
-                    currentThreads *= 2
-                }
+                    }
+                }.awaitAll()
             }
 
             RandomAccessFile(target, "rw").use { out ->
-                val parts = partsDir.listFiles()?.sortedBy { it.name } ?: emptyList()
+                val parts = partsDir.listFiles()?.sortedBy {
+                    it.name.removePrefix("part_").toIntOrNull() ?: 0
+                } ?: emptyList()
                 for (p in parts) {
                     p.inputStream().use { input ->
                         val buf = ByteArray(128 * 1024)
                         while (true) {
-                            val n = input.read(buf); if (n <= 0) break
+                            val n = input.read(buf)
+                            if (n <= 0) break
                             out.write(buf, 0, n)
                         }
                     }
@@ -105,6 +98,8 @@ class AdaptiveDownloader(
             partsDir.delete()
             onProgress(totalSize, totalSize, 0)
             Result.success(target)
-        } catch (e: Exception) { Result.failure(e) }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 }
