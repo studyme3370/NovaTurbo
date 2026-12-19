@@ -8,15 +8,17 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
     private lateinit var profileText: TextView
     private lateinit var logText: TextView
+    private val uiScope = CoroutineScope(Dispatchers.Main + Job())
     private var threads = 16
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,11 +32,14 @@ class MainActivity : AppCompatActivity() {
         val downloadBtn = findViewById<Button>(R.id.downloadButton)
 
         analyzeBtn.setOnClickListener {
-            if (!isWifi()) { log("❌ Wi-Fi غير متصل"); return@setOnClickListener }
+            if (!isWifi()) {
+                log("❌ Wi-Fi غير متصل")
+                return@setOnClickListener
+            }
             profileText.text = "🔍 جارٍ التحليل..."
-            lifecycleScope.launch(Dispatchers.IO) {
+            uiScope.launch(Dispatchers.IO) {
                 val profile = ThrottleDetector().detect { msg ->
-                    runOnUiThread { log(msg) }
+                    log(msg)
                 }
                 threads = profile.recommendedThreads
                 runOnUiThread {
@@ -50,19 +55,24 @@ class MainActivity : AppCompatActivity() {
 
         downloadBtn.setOnClickListener {
             val url = urlInput.text.toString().trim()
-            if (url.isEmpty()) { log("⚠ الصق رابط أولاً"); return@setOnClickListener }
-            if (!isWifi()) { log("❌ Wi-Fi غير متصل"); return@setOnClickListener }
+            if (url.isEmpty()) {
+                log("⚠ الصق رابط أولاً")
+                return@setOnClickListener
+            }
+            if (!isWifi()) {
+                log("❌ Wi-Fi غير متصل")
+                return@setOnClickListener
+            }
             val outFile = File(getExternalFilesDir(null), "download_${System.currentTimeMillis()}.bin")
             log("🚀 بدء التحميل بـ $threads اتصال...")
-            lifecycleScope.launch(Dispatchers.IO) {
+            uiScope.launch(Dispatchers.IO) {
                 val result = AdaptiveDownloader(threads) { dl, total, sp ->
                     val pct = if (total > 0) (dl * 100 / total).toInt() else 0
-                    log("⚡ ${"%.2f".format(sp / 1024.0 / 1024.0)} Mbps | $pct%")
+                    val mbps = sp / 1024.0 / 1024.0
+                    log("⚡ ${"%.2f".format(mbps)} Mbps | $pct%")
                 }.download(url, outFile)
-                runOnUiThread {
-                    result.onSuccess { log("✅ اكتمل: ${it.name}") }
-                        .onFailure { log("❌ فشل: ${it.message}") }
-                }
+                result.onSuccess { log("✅ اكتمل: ${it.name}") }
+                    .onFailure { log("❌ فشل: ${it.message}") }
             }
         }
     }
@@ -76,5 +86,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun log(msg: String) {
         runOnUiThread { logText.append("$msg\n") }
+    }
+
+    override fun onDestroy() {
+        uiScope.cancel()
+        super.onDestroy()
     }
 }
